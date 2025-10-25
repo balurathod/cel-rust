@@ -181,6 +181,20 @@ impl Parser {
     }
 
     pub fn parse(mut self, source: &str) -> Result<IdedExpr, ParseErrors> {
+        // Treat empty or whitespace-only input as a parse error so callers
+        // don't receive an unspecified AST for blank input.
+        if source.trim().is_empty() {
+            return Err(ParseErrors {
+                errors: vec![ParseError {
+                    source: None,
+                    pos: (1, 1),
+                    msg: "empty input".to_string(),
+                    expr_id: 0,
+                    source_info: None,
+                }],
+            });
+        }
+
         let parse_errors = Rc::new(RefCell::new(Vec::<ParseError>::new()));
         let stream = InputStream::new(source);
         let mut lexer = gen::CELLexer::new(stream);
@@ -1059,10 +1073,16 @@ mod tests {
 
     #[test]
     fn test_bad_input() {
-        let src = r#"1 +
-(
-)"#;
-        assert!(Parser::new().parse(src).is_err());
+        let expressions = [
+            "1 + ()", "/", ".", "@foo", "x(1,)", "\x0a", "\n", "", "!-\u{1}",
+        ];
+        for expr in expressions {
+            assert!(
+                Parser::new().parse(expr).is_err(),
+                "Expression `{}` should not parse",
+                expr
+            );
+        }
     }
 
     #[test]
@@ -1956,7 +1976,6 @@ ERROR: <input>:1:24: unsupported syntax '?'
         fn done(self) -> String {
             self.buffer
         }
-
         fn push_comprehension(&mut self, comprehension: &ComprehensionExpr) {
             self.push("// Variable\n");
             self.push(comprehension.iter_var.as_str());
